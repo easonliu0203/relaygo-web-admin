@@ -61,6 +61,7 @@ export class CustomerServiceChatService {
                 unreadCount: data.unreadCount || 0,
                 createdAt: data.createdAt?.toDate() || new Date(),
                 customerLang: data.customerLang ?? undefined,
+                aiPausedUntil: data.aiPausedUntil?.toDate() ?? null,
               };
             });
             onUpdate(chats);
@@ -126,6 +127,8 @@ export class CustomerServiceChatService {
                 senderName: data.senderName,
                 message: data.message,
                 translatedMessage: data.translatedMessage ?? undefined,
+                isAI: data.isAI === true,
+                messageZh: data.messageZh ?? undefined,
                 timestamp: data.timestamp?.toDate() || new Date(),
                 isRead: data.isRead || false,
               };
@@ -171,6 +174,17 @@ export class CustomerServiceChatService {
       console.error('標記已讀失敗:', error);
       // 靜默失敗，不阻斷主要聊天功能
     }
+  }
+
+  /**
+   * 交回 AI：清掉 aiPausedUntil，AI 客服馬上恢復自動回覆
+   * （真人客服回覆時 Cloud Function supportAiReply 會把 AI 暫停 2 小時）
+   */
+  static async resumeAi(chatId: string): Promise<void> {
+    await initializeFirebase();
+    const db = getDb();
+    if (!db) throw new Error('Firebase not initialized');
+    await updateDoc(doc(db, 'customer_service_chats', chatId), { aiPausedUntil: null });
   }
 
   /**

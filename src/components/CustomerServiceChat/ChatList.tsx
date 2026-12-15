@@ -21,6 +21,8 @@ export interface CustomerServiceChat {
   unreadCount: number;
   createdAt: Date;
   customerLang?: string;
+  /** AI 客服暫停到這個時間（真人接手中）；null 或已過 = AI 自動回覆中 */
+  aiPausedUntil?: Date | null;
 }
 
 interface ChatListProps {

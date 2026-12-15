@@ -137,6 +137,17 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, adminId, adminNa
     setSelectedChat(null);
   };
 
+  // 交回 AI（清掉真人接手的暫停時間）
+  const handleResumeAi = async () => {
+    if (!selectedChat) return;
+    await CustomerServiceChatService.resumeAi(selectedChat.id);
+  };
+
+  // selectedChat 是點選當下的快照；AI 狀態要用列表訂閱的最新資料
+  const liveSelectedChat = selectedChat
+    ? chats.find((c) => c.id === selectedChat.id) ?? selectedChat
+    : null;
+
   // 計算未讀訊息總數
   const totalUnreadCount = chats.reduce((sum, chat) => sum + chat.unreadCount, 0);
 
@@ -161,7 +172,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, adminId, adminNa
       >
         {selectedChat ? (
           <ChatRoom
-            chat={selectedChat}
+            chat={liveSelectedChat ?? selectedChat}
             messages={messages.map((msg) => ({
               ...msg,
               translatedMessage:
@@ -171,6 +182,7 @@ export const ChatWidget: React.FC<ChatWidgetProps> = ({ isOpen, adminId, adminNa
             sending={sending}
             onSendMessage={handleSendMessage}
             onBack={handleBack}
+            onResumeAi={handleResumeAi}
           />
         ) : (
           <ChatList

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Input, Button, Avatar, Spin, Empty } from 'antd';
-import { SendOutlined, UserOutlined, CarOutlined, ArrowLeftOutlined } from '@ant-design/icons';
+import { SendOutlined, UserOutlined, CarOutlined, ArrowLeftOutlined, RobotOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import { CustomerServiceChat } from './ChatList';
 
@@ -15,6 +15,10 @@ export interface ChatMessage {
   senderName: string;
   message: string;
   translatedMessage?: string;
+  /** AI 客服自動回覆的訊息 */
+  isAI?: boolean;
+  /** AI 回覆的繁體中文版（message 是客戶的語言） */
+  messageZh?: string;
   timestamp: Date;
   isRead: boolean;
 }
@@ -26,6 +30,7 @@ interface ChatRoomProps {
   sending: boolean;
   onSendMessage: (message: string) => Promise<void>;
   onBack: () => void;
+  onResumeAi: () => Promise<void>;
 }
 
 /**
@@ -39,8 +44,29 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
   sending,
   onSendMessage,
   onBack,
+  onResumeAi,
 }) => {
   const [messageText, setMessageText] = useState('');
+  const [resuming, setResuming] = useState(false);
+  // 每分鐘重算一次，讓「真人接手中」到時間自動變回「AI 回覆中」
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const humanUntil =
+    chat.aiPausedUntil && chat.aiPausedUntil.getTime() > now ? chat.aiPausedUntil : null;
+
+  const handleResumeAi = async () => {
+    setResuming(true);
+    try {
+      await onResumeAi();
+    } catch (error) {
+      console.error('交回 AI 失敗:', error);
+    } finally {
+      setResuming(false);
+    }
+  };
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   // 自動滾動到最新訊息
@@ -91,6 +117,28 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
         </div>
       </div>
 
+      {/* AI 客服狀態（只有客戶的對話有 AI） */}
+      {chat.userType === 'customer' && (
+        <div
+          className={`flex items-center justify-between gap-2 px-4 py-2 text-xs border-b ${
+            humanUntil ? 'bg-orange-50 text-orange-700' : 'bg-green-50 text-green-700'
+          }`}
+        >
+          {humanUntil ? (
+            <>
+              <span>真人接手中，{dayjs(humanUntil).format('HH:mm')} 後自動交回 AI</span>
+              <Button size="small" loading={resuming} onClick={handleResumeAi}>
+                交回 AI
+              </Button>
+            </>
+          ) : (
+            <span>
+              <RobotOutlined /> AI 自動回覆中（你一回覆，AI 就暫停 2 小時）
+            </span>
+          )}
+        </div>
+      )}
+
       {/* 訊息列表 */}
       <div className="flex-1 overflow-y-auto p-4 bg-gray-50">
         {loading ? (
@@ -118,7 +166,19 @@ export const ChatRoom: React.FC<ChatRoomProps> = ({
                     {!isAdmin && (
                       <div className="text-xs text-gray-400 mb-1">{msg.senderName}</div>
                     )}
+                    {msg.isAI && (
+                      <div className="text-xs text-blue-100 mb-1">
+                        <RobotOutlined /> AI 客服
+                      </div>
+                    )}
                     <div className="whitespace-pre-wrap break-words">{msg.message}</div>
+                    {msg.isAI && msg.messageZh && msg.messageZh !== msg.message && (
+                      <div className="mt-1 pt-1 border-t border-blue-300">
+                        <div className="text-xs text-blue-100 italic whitespace-pre-wrap break-words">
+                          {msg.messageZh}
+                        </div>
+                      </div>
+                    )}
                     {!isAdmin && msg.translatedMessage && (
                       <div className="mt-1 pt-1 border-t border-gray-200">
                         <div className="text-xs text-gray-400 italic whitespace-pre-wrap break-words">
